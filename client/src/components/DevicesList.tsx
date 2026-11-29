@@ -14,12 +14,7 @@ import {
 } from "@/components/ui/dialog";
 import DeviceRegistration from "./DeviceRegistration";
 
-interface Device {
-  id: number;
-  emailId: string;
-  registered: boolean;
-  createdAt: string;
-}
+import type { Device } from "@/lib/api";
 
 export default function DevicesList() {
   const { deleteDevice } = useUser();
@@ -67,10 +62,15 @@ export default function DevicesList() {
             >
               <div>
                 <p className="text-sm font-medium">Delivery Email:</p>
-                <p className="text-sm font-mono mt-1">{device.emailId}</p>
+                <p className="text-sm font-mono mt-1 break-all">{device.emailId}</p>
                 <p className="text-xs text-muted-foreground mt-2">
                   Registered on {new Date(device.createdAt).toLocaleDateString()}
                 </p>
+                {!device.registered && (
+                  <p className="text-xs text-destructive mt-1">
+                    reMarkable rejected this device's token. Reconnect it to resume deliveries.
+                  </p>
+                )}
               </div>
               <div className="flex gap-2">
                 <Dialog>
@@ -78,6 +78,7 @@ export default function DevicesList() {
                     <Button
                       variant="outline"
                       size="icon"
+                      aria-label={`Reconnect ${device.emailId}`}
                       onClick={() => setSelectedDevice(device)}
                     >
                       <RefreshCw className="h-4 w-4" />
@@ -107,7 +108,12 @@ export default function DevicesList() {
                 <Button
                   variant="destructive"
                   size="icon"
-                  onClick={() => deleteDevice(device.id)}
+                  aria-label={`Remove ${device.emailId}`}
+                  onClick={() => {
+                    if (window.confirm(`Remove ${device.emailId}? Email sent to it will be rejected.`)) {
+                      void deleteDevice(device.id);
+                    }
+                  }}
                 >
                   <Trash2 className="h-4 w-4" />
                 </Button>

@@ -1,0 +1,61 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "sendvia-me",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-11-29",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "minify": true,
+  "upload_source_maps": true,
+  // Attach the production domain once DNS for sendvia.me is on Cloudflare:
+  // "routes": [{ "pattern": "sendvia.me", "custom_domain": true }],
+
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": { "enabled": true, "invocation_logs": true },
+    "traces": { "enabled": true, "head_sampling_rate": 0.1 }
+  },
+
+  // React/Vite SPA built into ./dist and served by Workers Static Assets.
+  // /api/* always reaches the Worker; everything else falls back to index.html.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "sendvia-me",
+      // Replace with the id printed by `npx wrangler d1 create sendvia-me`.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+
+  // Cloudflare Email Service (sending) for account verification emails.
+  // Requires `npx wrangler email sending enable sendvia.me`.
+  "send_email": [{ "name": "EMAIL" }],
+
+  // Workers Rate Limiting for login / registration / device registration.
+  "ratelimits": [
+    { "name": "AUTH_RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } }
+  ],
+
+  "vars": {
+    "APP_URL": "https://sendvia.me",
+    "EMAIL_DOMAIN": "in.sendvia.me",
+    "MAIL_FROM": "noreply@sendvia.me",
+    "MAIL_FROM_NAME": "SendVia me",
+    // Optional overrides for the reMarkable cloud endpoints (rmapi-js defaults).
+    "REMARKABLE_AUTH_HOST": "https://webapp-prod.cloud.remarkable.engineering",
+    "REMARKABLE_RAW_HOST": "https://eu.tectonic.remarkable.com",
+    "MAX_ATTACHMENTS_PER_EMAIL": "10"
+  },
+
+  // Set with `npx wrangler secret put SESSION_SECRET` (>= 32 random chars).
+  "secrets": { "required": ["SESSION_SECRET"] }
+}

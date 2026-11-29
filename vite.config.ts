@@ -1,24 +1,29 @@
-import { defineConfig } from "vite";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import themePlugin from "@replit/vite-plugin-shadcn-theme-json";
-import path, { dirname } from "path";
-import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
-import { fileURLToPath } from "url";
+import { defineConfig } from "vite";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = dirname(__filename);
+const root = path.dirname(fileURLToPath(import.meta.url));
+
+// Builds the React SPA into ./dist, which wrangler.jsonc serves via Workers Static Assets.
+// For full-stack local development run `npm run dev` (wrangler dev on :8787);
+// `npm run dev:client` runs Vite with /api proxied to that Worker.
 export default defineConfig({
-  plugins: [react(), runtimeErrorOverlay(), themePlugin()],
+  plugins: [react()],
   resolve: {
     alias: {
-      "@db": path.resolve(__dirname, "db"),
-      "@": path.resolve(__dirname, "client", "src"),
+      "@": path.resolve(root, "client", "src"),
     },
   },
-  root: path.resolve(__dirname, "client"),
+  root: path.resolve(root, "client"),
   build: {
-    outDir: path.resolve(__dirname, "dist/public"),
+    outDir: path.resolve(root, "dist"),
     emptyOutDir: true,
-    sourcemap: true,
+    sourcemap: false,
+  },
+  server: {
+    proxy: {
+      "/api": { target: "http://localhost:8787", changeOrigin: false },
+    },
   },
 });

@@ -1,155 +1,84 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { InsertUser, User } from "@db/schema";
-import { useToast } from '@/hooks/use-toast';
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
+import { api, ApiError, type User } from "@/lib/api";
 
-type RequestResult = {
-  ok: true;
-  requiresVerification?: boolean;
-  message?: string;
-} | {
-  ok: false;
+export interface Credentials {
+  email: string;
+  password: string;
+}
+
+export interface RegisterResult {
   message: string;
-  requiresVerification?: boolean;
+  requiresVerification: boolean;
   emailError?: boolean;
-};
-
-type RegisterUser = InsertUser & {
-  recaptchaToken: string;
-};
-
-async function handleRequest(
-  url: string,
-  method: string,
-  body?: InsertUser | RegisterUser | { oneTimeCode: string; recaptchaToken?: string }
-): Promise<RequestResult> {
-  try {
-    const response = await fetch(url, {
-      method,
-      headers: body ? { "Content-Type": "application/json" } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-      credentials: "include",
-    });
-
-    if (!response.ok) {
-      if (response.status >= 500) {
-        return { ok: false, message: response.statusText };
-      }
-
-      const message = await response.text();
-      return { ok: false, message };
-    }
-
-    const data = await response.json();
-    return { ok: true, ...data };
-  } catch (e: any) {
-    return { ok: false, message: e.toString() };
-  }
 }
 
 async function fetchUser(): Promise<User | null> {
-  const response = await fetch('/api/user', {
-    credentials: 'include'
-  });
-
-  if (!response.ok) {
-    if (response.status === 401) {
-      return null;
-    }
-
-    if (response.status >= 500) {
-      throw new Error(`${response.status}: ${response.statusText}`);
-    }
-
-    throw new Error(`${response.status}: ${await response.text()}`);
+  try {
+    return await api<User>("/api/user");
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 401) return null;
+    throw err;
   }
-
-  return response.json();
 }
 
 export function useUser() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
+  const onError = (err: Error) =>
+    toast({ title: "Error", description: err.message, variant: "destructive" });
+
   const { data: user, error, isLoading } = useQuery<User | null, Error>({
-    queryKey: ['user'],
+    queryKey: ["user"],
     queryFn: fetchUser,
     staleTime: Infinity,
-    retry: false
+    retry: false,
   });
 
-  const loginMutation = useMutation<RequestResult, Error, InsertUser>({
-    mutationFn: (userData) => handleRequest('/api/login', 'POST', userData),
-    onSuccess: (result) => {
-      if (result.ok) {
-        queryClient.invalidateQueries({ queryKey: ['user'] });
-        toast({
-          title: "Success",
-          description: "Logged in successfully"
-        });
-      } else {
-        toast({
-          title: "Error",
-          description: result.message,
-          variant: "destructive"
-        });
-      }
+  const loginMutation = useMutation<User, Error, Credentials>({
+    mutationFn: (body) => api<User>("/api/login", { method: "POST", json: body }),
+    onSuccess: (u) => {
+      queryClient.setQueryData(["user"], u);
+      toast({ title: "Welcome back", description: "Logged in successfully" });
     },
+    onError,
   });
 
-  const registerMutation = useMutation<RequestResult, Error, RegisterUser>({
-    mutationFn: (userData) => handleRequest('/api/register', 'POST', userData),
-    onSuccess: (result) => {
-      if (result.ok) {
-        queryClient.invalidateQueries({ queryKey: ['user'] });
-        toast({
-          title: "Success",
-          description: "Registration successful"
-        });
-      } else {
-        toast({
-          title: "Error",
-          description: result.message,
-          variant: "destructive"
-        });
-      }
-    },
-  });
-
-  const registerDeviceMutation = useMutation<RequestResult, Error, { oneTimeCode: string }>({
-    mutationFn: (data) => handleRequest('/api/device/register', 'POST', data),
-    onSuccess: (result) => {
-      if (result.ok) {
-        queryClient.invalidateQueries({ queryKey: ['user'] });
-        toast({
-          title: "Success",
-          description: "Device registered successfully"
-        });
-      } else {
-        toast({
-          title: "Error",
-          description: result.message,
-          variant: "destructive"
-        });
-      }
-    },
-  });
-
-  const logoutMutation = useMutation<RequestResult, Error>({
-    mutationFn: () => handleRequest('/api/logout', 'POST'),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['user'] });
-    },
-  });
-
-  const deleteDeviceMutation = useMutation<RequestResult, Error, number>({
-    mutationFn: (deviceId) => handleRequest(`/api/device/${deviceId}`, 'DELETE'),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/devices'] });
+  const registerMutation = useMutation<RegisterResult, Error, Credentials>({
+    mutationFn: (body) => api<RegisterResult>("/api/register", { method: "POST", json: body }),
+    onSuccess: (result) =>
       toast({
-        title: "Success",
-        description: "Device deleted successfully"
-      });
+        title: result.emailError ? "Account created" : "Check your inbox",
+        description: result.message,
+        variant: result.emailError ? "destructive" : "default",
+      }),
+    onError,
+  });
+
+  const resendMutation = useMutation<{ message: string }, Error, { email: string }>({
+    mutationFn: (body) => api("/api/resend-verification", { method: "POST", json: body }),
+    onSuccess: (result) => toast({ title: "Verification email", description: result.message }),
+    onError,
+  });
+
+  const logoutMutation = useMutation<unknown, Error>({
+    mutationFn: () => api("/api/logout", { method: "POST" }),
+    onSuccess: () => {
+      queryClient.setQueryData(["user"], null);
+      queryClient.removeQueries({ queryKey: ["/api/devices"] });
+      queryClient.removeQueries({ queryKey: ["/api/deliveries"] });
     },
+    onError,
+  });
+
+  const deleteDeviceMutation = useMutation<unknown, Error, number>({
+    mutationFn: (deviceId) => api(`/api/device/${deviceId}`, { method: "DELETE" }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/devices"] });
+      toast({ title: "Device removed", description: "Its delivery address no longer accepts email." });
+    },
+    onError,
   });
 
   return {
@@ -159,7 +88,7 @@ export function useUser() {
     login: loginMutation.mutateAsync,
     logout: logoutMutation.mutateAsync,
     register: registerMutation.mutateAsync,
-    registerDevice: registerDeviceMutation.mutateAsync,
-    deleteDevice: deleteDeviceMutation.mutateAsync
+    resendVerification: resendMutation.mutateAsync,
+    deleteDevice: deleteDeviceMutation.mutateAsync,
   };
 }

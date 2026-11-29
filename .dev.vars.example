@@ -1,0 +1,5 @@
+# Copy to .dev.vars for `wrangler dev` (never commit .dev.vars).
+# Generate with: openssl rand -base64 48
+SESSION_SECRET=replace-me-with-at-least-32-random-characters
+# Local dev runs on http://localhost:8787, so point verification links there.
+APP_URL=http://localhost:8787

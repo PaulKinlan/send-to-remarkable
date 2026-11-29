@@ -1,113 +1,80 @@
-import { useState, useEffect, useCallback } from "react";
+import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import * as z from "zod";
-import {
-  GoogleReCaptchaProvider,
-  GoogleReCaptcha,
-} from "react-google-recaptcha-v3";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Link, useLocation } from "wouter";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { useUser } from "@/hooks/use-user";
-import { useLocation } from "wouter";
 
 const registerFormSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
-  recaptchaToken: z
+  password: z
     .string()
-    .min(1, "Please complete the reCAPTCHA verification"),
+    .min(8, "Password must be at least 8 characters")
+    .max(256, "Password must be at most 256 characters"),
 });
 
 const loginFormSchema = z.object({
   email: z.string().email("Please enter a valid email address"),
-  password: z.string().min(8, "Password must be at least 8 characters"),
+  password: z.string().min(1, "Please enter your password"),
 });
 
 type RegisterFormData = z.infer<typeof registerFormSchema>;
 type LoginFormData = z.infer<typeof loginFormSchema>;
 
-const RECAPTCHA_SITE_KEY = "6LcYRKkqAAAAAEcuWK8LBvsqElzKLPwCZMGBmejQ";
-
-// Add debug logging
-console.log("RECAPTCHA_SITE_KEY available:", !!RECAPTCHA_SITE_KEY);
-
-if (!RECAPTCHA_SITE_KEY) {
-  console.error("Missing RECAPTCHA_SITE_KEY environment variable");
-}
+const VERIFIED_MESSAGES: Record<string, { title: string; description: string; destructive?: boolean }> = {
+  true: { title: "Email verified", description: "Your email has been verified. You can now log in." },
+  expired: {
+    title: "Link expired",
+    description: "That verification link has expired. Request a new one below.",
+    destructive: true,
+  },
+  invalid: {
+    title: "Invalid link",
+    description: "That verification link is not valid. Request a new one below.",
+    destructive: true,
+  },
+};
 
 export default function AuthPage() {
-  const { login, register } = useUser();
+  const { login, register, resendVerification } = useUser();
   const [isLoading, setIsLoading] = useState(false);
   const [activeTab, setActiveTab] = useState("login");
-  const [verificationStatus, setVerificationStatus] = useState<string | null>(
-    null,
-  );
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
   const { toast } = useToast();
-  const [_, setLocation] = useLocation();
-  const [recaptchaToken, setRecaptchaToken] = useState<string | null>(null);
-  const [refreshReCaptcha, setRefreshReCaptcha] = useState(false);
-  const [recaptchaError, setRecaptchaError] = useState<string | null>(null);
+  const [, setLocation] = useLocation();
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("verified") === "true") {
-      toast({
-        title: "Email Verified",
-        description: "Your email has been verified. You can now log in.",
-      });
-      setLocation("/", { replace: true });
+    const status = new URLSearchParams(window.location.search).get("verified");
+    const msg = status ? VERIFIED_MESSAGES[status] : undefined;
+    if (msg) {
+      toast({ title: msg.title, description: msg.description, variant: msg.destructive ? "destructive" : "default" });
+      setLocation("/dashboard", { replace: true });
       setActiveTab("login");
     }
   }, [toast, setLocation]);
 
   const registerForm = useForm<RegisterFormData>({
     resolver: zodResolver(registerFormSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-      recaptchaToken: "",
-    },
+    defaultValues: { email: "", password: "" },
   });
 
   const loginForm = useForm<LoginFormData>({
     resolver: zodResolver(loginFormSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-    },
+    defaultValues: { email: "", password: "" },
   });
-
-  const verifyReCaptcha = useCallback((token: string) => {
-    setRecaptchaError(null);
-
-    registerForm.setValue("recaptchaToken", token);
-    setRecaptchaToken(token);
-  }, []);
 
   async function onLoginSubmit(values: LoginFormData) {
     setIsLoading(true);
     try {
       await login(values);
-    } catch (error) {
-      console.error("Form submission error:", error);
+    } catch (err) {
+      if (err instanceof Error && /verify your email/i.test(err.message)) setPendingEmail(values.email);
     } finally {
       setIsLoading(false);
     }
@@ -116,30 +83,27 @@ export default function AuthPage() {
   async function onRegisterSubmit(values: RegisterFormData) {
     setIsLoading(true);
     try {
-      if (!RECAPTCHA_SITE_KEY) {
-        toast({
-          title: "Error",
-          description:
-            "Registration is temporarily unavailable. Please try again later.",
-          variant: "destructive",
-        });
-        return;
-      }
-      const result = await register({
-        email: values.email,
-        password: values.password,
-        recaptchaToken: values.recaptchaToken,
-      });
+      const result = await register(values);
       if (result.requiresVerification) {
-        setVerificationStatus(
-          "Please check your email to verify your account before logging in.",
-        );
+        setPendingEmail(values.email);
         setActiveTab("login");
+        loginForm.setValue("email", values.email);
         registerForm.reset();
       }
-    } catch (error) {
-      console.error("Form submission error:", error);
-      setRefreshReCaptcha(!refreshReCaptcha);
+    } catch {
+      /* toast already shown */
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function onResend() {
+    if (!pendingEmail) return;
+    setIsLoading(true);
+    try {
+      await resendVerification({ email: pendingEmail });
+    } catch {
+      /* toast already shown */
     } finally {
       setIsLoading(false);
     }
@@ -149,15 +113,21 @@ export default function AuthPage() {
     <div className="min-h-screen flex items-center justify-center bg-background">
       <Card className="w-full max-w-md mx-4">
         <CardHeader>
-          <CardTitle>remarkable-email</CardTitle>
-          <CardDescription>
-            Send documents to your reMarkable device via email.
-          </CardDescription>
+          <CardTitle>
+            <Link href="/">SendVia me</Link>
+          </CardTitle>
+          <CardDescription>Send documents to your reMarkable tablet via email.</CardDescription>
         </CardHeader>
         <CardContent>
-          {verificationStatus && (
-            <div className="mb-4 p-4 bg-green-50 text-green-700 rounded-md">
-              {verificationStatus}
+          {pendingEmail && (
+            <div className="mb-4 p-4 bg-muted rounded-md text-sm space-y-2" role="status">
+              <p>
+                Please verify <span className="font-medium">{pendingEmail}</span> before logging in. Check your inbox
+                for the verification link.
+              </p>
+              <Button variant="outline" size="sm" onClick={onResend} disabled={isLoading}>
+                Resend verification email
+              </Button>
             </div>
           )}
 
@@ -169,10 +139,7 @@ export default function AuthPage() {
 
             <TabsContent value="login">
               <Form {...loginForm}>
-                <form
-                  onSubmit={loginForm.handleSubmit(onLoginSubmit)}
-                  className="space-y-4"
-                >
+                <form onSubmit={loginForm.handleSubmit(onLoginSubmit)} className="space-y-4">
                   <FormField
                     control={loginForm.control}
                     name="email"
@@ -180,7 +147,7 @@ export default function AuthPage() {
                       <FormItem>
                         <FormLabel>Email</FormLabel>
                         <FormControl>
-                          <Input type="email" {...field} />
+                          <Input type="email" autoComplete="email" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -193,7 +160,7 @@ export default function AuthPage() {
                       <FormItem>
                         <FormLabel>Password</FormLabel>
                         <FormControl>
-                          <Input type="password" {...field} />
+                          <Input type="password" autoComplete="current-password" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -207,10 +174,7 @@ export default function AuthPage() {
             </TabsContent>
             <TabsContent value="register">
               <Form {...registerForm}>
-                <form
-                  onSubmit={registerForm.handleSubmit(onRegisterSubmit)}
-                  className="space-y-4"
-                >
+                <form onSubmit={registerForm.handleSubmit(onRegisterSubmit)} className="space-y-4">
                   <FormField
                     control={registerForm.control}
                     name="email"
@@ -218,7 +182,7 @@ export default function AuthPage() {
                       <FormItem>
                         <FormLabel>Email</FormLabel>
                         <FormControl>
-                          <Input type="email" {...field} />
+                          <Input type="email" autoComplete="email" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -231,40 +195,16 @@ export default function AuthPage() {
                       <FormItem>
                         <FormLabel>Password</FormLabel>
                         <FormControl>
-                          <Input type="password" {...field} />
+                          <Input type="password" autoComplete="new-password" {...field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
-                  {RECAPTCHA_SITE_KEY ? (
-                    <div className="flex justify-center my-4">
-                      <GoogleReCaptchaProvider
-                        reCaptchaKey={RECAPTCHA_SITE_KEY}
-                      >
-                        <GoogleReCaptcha
-                          onVerify={verifyReCaptcha}
-                          refreshReCaptcha={refreshReCaptcha}
-                        />
-                      </GoogleReCaptchaProvider>
-                    </div>
-                  ) : (
-                    <div className="text-red-500 text-center p-2">
-                      Registration temporarily unavailable
-                    </div>
-                  )}
-                  {recaptchaError && (
-                    <div className="text-red-500 text-sm text-center">
-                      {recaptchaError}
-                    </div>
-                  )}
-                  <Button
-                    type="submit"
-                    className="w-full"
-                    disabled={
-                      isLoading || !recaptchaToken || !RECAPTCHA_SITE_KEY
-                    }
-                  >
+                  <p className="text-xs text-muted-foreground">
+                    Only email sent from this address can be delivered to your reMarkable.
+                  </p>
+                  <Button type="submit" className="w-full" disabled={isLoading}>
                     Register
                   </Button>
                 </form>

@@ -4,12 +4,30 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    open-pull-requests-limit: 10
     groups:
+      cloudflare:
+        applies-to: version-updates
+        patterns:
+          - "wrangler"
+          - "@cloudflare/*"
       dependencies:
         applies-to: version-updates
         patterns:
           - "*"
+        exclude-patterns:
+          - "wrangler"
+          - "@cloudflare/*"
       security-updates:
         applies-to: security-updates
+        patterns:
+          - "*"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      github-actions:
         patterns:
           - "*"
