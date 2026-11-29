@@ -13,10 +13,14 @@ type RequestResult = {
   emailError?: boolean;
 };
 
+type RegisterUser = InsertUser & {
+  recaptchaToken: string;
+};
+
 async function handleRequest(
   url: string,
   method: string,
-  body?: InsertUser | { oneTimeCode: string; recaptchaToken?: string }
+  body?: InsertUser | RegisterUser | { oneTimeCode: string; recaptchaToken?: string }
 ): Promise<RequestResult> {
   try {
     const response = await fetch(url, {
@@ -92,7 +96,7 @@ export function useUser() {
     },
   });
 
-  const registerMutation = useMutation<RequestResult, Error, InsertUser>({
+  const registerMutation = useMutation<RequestResult, Error, RegisterUser>({
     mutationFn: (userData) => handleRequest('/api/register', 'POST', userData),
     onSuccess: (result) => {
       if (result.ok) {

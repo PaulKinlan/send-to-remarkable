@@ -8,8 +8,13 @@ import sgMail from "@sendgrid/mail";
 import puppeteer from "puppeteer";
 import { exec } from "node:child_process";
 import { promisify } from "node:util";
-import multer, { Multer } from "multer";
-import crypto from "crypto";
+import multer from "multer";
+import {
+  buildVerificationLink,
+  extractValidAttachmentFilenames,
+  generateVerificationToken,
+  toArrayBuffer,
+} from "./helpers.js";
 
 if (!process.env.SENDGRID_API_KEY) {
   throw new Error("SENDGRID_API_KEY environment variable is required");
@@ -31,20 +36,6 @@ interface EmailWebhookBody {
   }>;
 }
 
-// Generate a random verification token
-function generateVerificationToken(): string {
-  return crypto.randomBytes(32).toString("hex");
-}
-
-function toArrayBuffer(buffer: Buffer) {
-  const arrayBuffer = new ArrayBuffer(buffer.length);
-  const view = new Uint8Array(arrayBuffer);
-  for (let i = 0; i < buffer.length; ++i) {
-    view[i] = buffer[i];
-  }
-  return arrayBuffer;
-}
-
 // Send verification email
 export async function sendVerificationEmail(
   userEmail: string,
@@ -63,7 +54,7 @@ export async function sendVerificationEmail(
     })
     .where(eq(users.id, userId));
 
-  const verificationLink = `${process.env.APP_URL || "http://localhost:5000"}/api/verify-email?token=${verificationToken}`;
+  const verificationLink = buildVerificationLink(verificationToken);
 
   const msg = {
     to: userEmail,
@@ -195,11 +186,9 @@ export function setupSendGrid(app: Express) {
         attachments.length > 0 &&
         "attachment-info" in req.body
       ) {
-        const validFilenames: string[] = Object.values(
-          JSON.parse(req.body["attachment-info"]) as {
-            [field: string]: { filename: string };
-          },
-        ).map((info) => info.filename);
+        const validFilenames = extractValidAttachmentFilenames(
+          req.body["attachment-info"],
+        );
 
         console.log(`Valid filenames: ${validFilenames}`);
 

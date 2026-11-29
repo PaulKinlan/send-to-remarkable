@@ -2,12 +2,16 @@
   "name": "sendvia-me",
   "version": "1.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "license": "MIT",
   "scripts": {
     "dev": "tsx server/index.ts",
     "build": "vite build && esbuild server/index.ts --platform=node --bundle --packages=external --format=esm --outdir=dist",
     "start": "NODE_ENV=production node dist/index.js",
     "check": "tsc",
+    "test": "node --import tsx --test tests/*.test.ts",
     "db:push": "drizzle-kit push"
   },
   "dependencies": {
