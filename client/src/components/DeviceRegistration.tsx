@@ -20,9 +20,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
+import { api } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
 
 const formSchema = z.object({
-  oneTimeCode: z.string().length(8, "One-time code must be exactly 8 characters"),
+  oneTimeCode: z
+    .string()
+    .trim()
+    .regex(/^[a-zA-Z]{8}$/, "One-time code must be exactly 8 letters"),
 });
 
 type FormData = z.infer<typeof formSchema>;
@@ -38,6 +43,7 @@ export default function DeviceRegistration({ deviceId, emailId, onSuccess, mode 
   const [isLoading, setIsLoading] = useState(false);
   const [registeredEmailId, setRegisteredEmailId] = useState<string | null>(null);
   const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
@@ -49,53 +55,32 @@ export default function DeviceRegistration({ deviceId, emailId, onSuccess, mode 
   async function onSubmit(values: FormData) {
     setIsLoading(true);
     try {
-      let response;
-
-      if (mode === 'reconnect' && deviceId) {
-        // Reconnect existing device
-        const res = await fetch(`/api/device/${deviceId}/reconnect`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ oneTimeCode: values.oneTimeCode }),
+      const code = values.oneTimeCode.trim().toLowerCase();
+      if (mode === "reconnect" && deviceId) {
+        const response = await api<{ emailId: string }>(`/api/device/${deviceId}/reconnect`, {
+          method: "POST",
+          json: { oneTimeCode: code },
         });
-
-        if (!res.ok) {
-          throw new Error(await res.text());
-        }
-
-        response = await res.json();
         toast({
-          title: "Device reconnected successfully",
-          description: `Your device has been reconnected with email address: ${response.emailId}`,
+          title: "Device reconnected",
+          description: `Your device is reconnected and still uses ${response.emailId}`,
         });
+        setRegisteredEmailId(response.emailId);
       } else {
-        // Register new device
-        const res = await fetch('/api/device/register', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(values),
+        const response = await api<{ emailId: string }>("/api/device/register", {
+          method: "POST",
+          json: { oneTimeCode: code },
         });
-
-        if (!res.ok) {
-          throw new Error(await res.text());
-        }
-
-        response = await res.json();
         toast({
-          title: "Device registered successfully",
+          title: "Device registered",
           description: `Your delivery email address is: ${response.emailId}`,
         });
+        setRegisteredEmailId(response.emailId);
       }
-
       form.reset();
-      setRegisteredEmailId(response.emailId);
+      queryClient.invalidateQueries({ queryKey: ["/api/devices"] });
       onSuccess?.();
     } catch (error) {
-      console.error('Error:', error);
       toast({
         variant: "destructive",
         title: "Error",
@@ -131,6 +116,7 @@ export default function DeviceRegistration({ deviceId, emailId, onSuccess, mode 
                     <Input
                       {...field}
                       placeholder="Enter code from my.remarkable.com"
+                      autoComplete="off"
                     />
                   </FormControl>
                   <FormMessage />
@@ -143,6 +129,7 @@ export default function DeviceRegistration({ deviceId, emailId, onSuccess, mode 
               <a
                 className="text-blue-500 hover:underline"
                 target="_blank"
+                rel="noopener noreferrer"
                 href="https://my.remarkable.com/device/mobile/connect"
               >
                 my.remarkable.com/device/mobile/connect

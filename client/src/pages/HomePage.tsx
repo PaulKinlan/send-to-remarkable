@@ -21,7 +21,7 @@ export default function HomePage() {
           
           <div className="space-y-2">
             <p className="text-sm text-muted-foreground">
-              Supports PDF and EPUB files, plus HTML emails are automatically converted to PDF.
+              Supports PDF and EPUB attachments. Newsletters and other HTML emails are turned into clean, readable EPUB articles.
             </p>
             <p className="text-sm text-muted-foreground italic">
               This is an independent project and is not affiliated with, endorsed by, 

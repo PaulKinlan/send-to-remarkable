@@ -10,6 +10,7 @@ import { useUser } from "../hooks/use-user";
 import DeviceRegistration from "../components/DeviceRegistration";
 import DevicesList from "../components/DevicesList";
 import EmailSettings from "../components/EmailSettings";
+import RecentDeliveries from "../components/RecentDeliveries";
 
 export default function DashboardPage() {
   const { user, logout } = useUser();
@@ -30,6 +31,7 @@ export default function DashboardPage() {
         <div className="grid gap-8">
           <DeviceRegistration />
           <DevicesList />
+          <RecentDeliveries />
           <EmailSettings />
         </div>
       </div>

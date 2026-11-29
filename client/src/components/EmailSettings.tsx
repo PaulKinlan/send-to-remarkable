@@ -30,7 +30,7 @@ export default function EmailSettings() {
           </div>
           <p className="text-sm text-muted-foreground">
             {user?.emailValidated 
-              ? "Your email is verified. You can now receive documents via email." 
+              ? "Your email is verified. Documents you send from this address will be delivered." 
               : "Please verify your email to start receiving documents."}
           </p>
         </div>
