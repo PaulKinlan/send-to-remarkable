@@ -102,33 +102,40 @@ export default function AuthPage() {
     setRecaptchaToken(token);
   }, []);
 
-  async function onSubmit(values: RegisterFormData, isLogin: boolean) {
+  async function onLoginSubmit(values: LoginFormData) {
     setIsLoading(true);
     try {
-      if (isLogin) {
-        await login(values);
-      } else {
-        if (!RECAPTCHA_SITE_KEY) {
-          toast({
-            title: "Error",
-            description:
-              "Registration is temporarily unavailable. Please try again later.",
-            variant: "destructive",
-          });
-          return;
-        }
-        const result = await register({
-          email: values.email,
-          password: values.password,
-          recaptchaToken: values.recaptchaToken,
+      await login(values);
+    } catch (error) {
+      console.error("Form submission error:", error);
+    } finally {
+      setIsLoading(false);
+    }
+  }
+
+  async function onRegisterSubmit(values: RegisterFormData) {
+    setIsLoading(true);
+    try {
+      if (!RECAPTCHA_SITE_KEY) {
+        toast({
+          title: "Error",
+          description:
+            "Registration is temporarily unavailable. Please try again later.",
+          variant: "destructive",
         });
-        if (result.requiresVerification) {
-          setVerificationStatus(
-            "Please check your email to verify your account before logging in.",
-          );
-          setActiveTab("login");
-          registerForm.reset();
-        }
+        return;
+      }
+      const result = await register({
+        email: values.email,
+        password: values.password,
+        recaptchaToken: values.recaptchaToken,
+      });
+      if (result.requiresVerification) {
+        setVerificationStatus(
+          "Please check your email to verify your account before logging in.",
+        );
+        setActiveTab("login");
+        registerForm.reset();
       }
     } catch (error) {
       console.error("Form submission error:", error);
@@ -163,9 +170,7 @@ export default function AuthPage() {
             <TabsContent value="login">
               <Form {...loginForm}>
                 <form
-                  onSubmit={loginForm.handleSubmit((values) =>
-                    onSubmit(values, true),
-                  )}
+                  onSubmit={loginForm.handleSubmit(onLoginSubmit)}
                   className="space-y-4"
                 >
                   <FormField
@@ -203,9 +208,7 @@ export default function AuthPage() {
             <TabsContent value="register">
               <Form {...registerForm}>
                 <form
-                  onSubmit={registerForm.handleSubmit((values) =>
-                    onSubmit(values, false),
-                  )}
+                  onSubmit={registerForm.handleSubmit(onRegisterSubmit)}
                   className="space-y-4"
                 >
                   <FormField

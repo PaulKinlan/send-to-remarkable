@@ -5,14 +5,9 @@ import { eq } from "drizzle-orm";
 import {
   register,
   remarkable,
-  UploadEntry,
-} from "rmapi-js/dist/rmapi-js.esm.min.js";
-import { generate } from "random-words";
-
-function generateEmailIdentifier(): string {
-  const words = generate({ exactly: 5, join: "-" });
-  return `${words}@in.sendvia.me`;
-}
+  type SimpleEntry,
+} from "rmapi-js";
+import { generateEmailIdentifier } from "./helpers.js";
 
 export function setupRemarkable(app: Express) {
   // Re-register device endpoint
@@ -148,7 +143,7 @@ export async function uploadToRemarkable(
     // Create a new API instance with the device token
     const api = await remarkable(deviceToken);
 
-    let result: UploadEntry;
+    let result: SimpleEntry;
 
     if (contentType === "application/pdf") {
       // Upload the document using the API instance
