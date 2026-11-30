@@ -30,8 +30,7 @@
     {
       "binding": "DB",
       "database_name": "sendvia-me",
-      // Replace with the id printed by `npx wrangler d1 create sendvia-me`.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "e6c2b94a-40e9-4115-8d5c-036985258d22",
       "migrations_dir": "migrations"
     }
   ],
